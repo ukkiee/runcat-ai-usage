@@ -714,13 +714,16 @@ def fetch_usage(url, headers, recover, now):
 # ----------------------------- Claude -----------------------------
 
 def claude_plan_label(oauth):
-    """'default_claude_max_20x' -> 'Max 20x'; fallback to subscriptionType."""
+    """'default_claude_max_20x' -> 'Max 20x'; fallback to subscriptionType.
+
+    'default_claude_ai' is the tier shared by every plan without a Max
+    multiplier, so it names no plan and the subscription speaks instead."""
     tier = (oauth.get("rateLimitTier") or "").strip()
     for prefix in ("default_claude_", "claude_", "default_"):
         if tier.startswith(prefix):
             tier = tier[len(prefix):]
             break
-    if tier:
+    if tier and tier != "ai":
         parts = [p if re.fullmatch(r"\d+x", p) else p.capitalize() for p in tier.split("_")]
         return " ".join(parts)
     sub = (oauth.get("subscriptionType") or "").strip()

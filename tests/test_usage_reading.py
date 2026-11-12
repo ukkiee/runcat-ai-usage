@@ -520,5 +520,20 @@ class AccountRowTest(unittest.TestCase):
         self.assertEqual(mod.render_card(reading, self.KO, NOW, "claude-sub")["title"], "Claude")
 
 
+class ClaudePlanLabelTest(unittest.TestCase):
+    def test_a_tier_that_names_the_plan_is_shown(self):
+        self.assertEqual(mod.claude_plan_label({"rateLimitTier": "default_claude_max_20x",
+                                                "subscriptionType": "max"}), "Max 20x")
+
+    def test_the_generic_tier_falls_back_to_the_subscription(self):
+        """'default_claude_ai' is the tier every non-Max plan shares; it names
+        no plan, and showing it read 'Ai' on the Card."""
+        self.assertEqual(mod.claude_plan_label({"rateLimitTier": "default_claude_ai",
+                                                "subscriptionType": "pro"}), "Pro")
+
+    def test_the_generic_tier_alone_shows_no_plan(self):
+        self.assertEqual(mod.claude_plan_label({"rateLimitTier": "default_claude_ai"}), "")
+
+
 if __name__ == "__main__":
     unittest.main()
