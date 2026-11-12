@@ -85,6 +85,36 @@ class ClaudeReadTokenTest(ClaudeCredentialCase):
 
         self.assertEqual(mod.claude_read_token(self.home), KEYCHAIN_OAUTH)
 
+    def test_a_fresher_file_store_wins_over_an_expired_keychain_item(self):
+        """A login that moved to the file store (a remote session, say) leaves
+        its old Keychain item behind. Claude Code keeps refreshing only the
+        file, so trusting the Keychain alone pins the Card to a Stale Reading
+        for good."""
+        stale = dict(KEYCHAIN_OAUTH, expiresAt=FILE_OAUTH["expiresAt"] - 1)
+        self.patch_keychain(0, json.dumps({"claudeAiOauth": stale}))
+
+        self.assertEqual(mod.claude_read_token(self.home), FILE_OAUTH)
+
+    def test_a_fresher_keychain_item_wins_over_the_file_store(self):
+        fresh = dict(KEYCHAIN_OAUTH, expiresAt=FILE_OAUTH["expiresAt"] + 1)
+        self.patch_keychain(0, json.dumps({"claudeAiOauth": fresh}))
+
+        self.assertEqual(mod.claude_read_token(self.home), fresh)
+
+    def test_a_file_store_with_no_expiry_cannot_displace_the_keychain(self):
+        """Without an expiry there is nothing to compare, so the store Claude
+        Code keeps current on a desktop login stays the answer."""
+        self.patch_keychain(0, json.dumps({"claudeAiOauth": KEYCHAIN_OAUTH}))
+        self.write_file_store({"claudeAiOauth": {"accessToken": "from-file"}})
+
+        self.assertEqual(mod.claude_read_token(self.home), KEYCHAIN_OAUTH)
+
+    def test_a_broken_file_store_leaves_the_keychain_answer_standing(self):
+        self.patch_keychain(0, json.dumps({"claudeAiOauth": KEYCHAIN_OAUTH}))
+        self.creds_path.write_text("{ this is not json", encoding="utf-8")
+
+        self.assertEqual(mod.claude_read_token(self.home), KEYCHAIN_OAUTH)
+
     def test_the_file_store_answers_when_the_keychain_has_no_item(self):
         self.patch_keychain(44)  # `security`'s "item could not be found"
 

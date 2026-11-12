@@ -30,7 +30,7 @@ Labels auto-switch between English and Korean based on your macOS language (see 
 RunCat Neo can render any local JSON file as a custom-metrics card. This project ships a small Python poller that a `launchd` agent runs every 5 minutes via `runcat-poll.py`. Each run it:
 
 1. Reuses the OAuth credentials **already on your machine** (no separate login):
-   - **Claude** — read from the login Keychain (`Claude Code-credentials`) via Apple's signed `security` CLI, falling back to `~/.claude/.credentials.json` where Claude Code keeps the credential in a file instead (headless / remote logins). Every Claude home listed in `RUNCAT_CLAUDE_HOMES` is read the same way (see [Several Claude accounts](#several-claude-accounts)).
+   - **Claude** — read from the login Keychain (`Claude Code-credentials`) via Apple's signed `security` CLI, and from `~/.claude/.credentials.json` where Claude Code keeps the credential in a file instead (headless / remote logins). When both hold one, the one that expires later is used, so a Keychain item left behind by an old login cannot pin the card to a stale reading. Every Claude home listed in `RUNCAT_CLAUDE_HOMES` is read the same way (see [Several Claude accounts](#several-claude-accounts)).
    - **Codex** — read from `~/.codex/auth.json`, or from the `auth.json` of every Codex home listed in `RUNCAT_CODEX_HOMES` (see [Several Codex accounts](#several-codex-accounts)).
 2. Calls each provider's **dedicated usage endpoint** — a plain metadata `GET`, **not** a model request, so it costs **no tokens** and doesn't touch your rate limits:
    - Claude: `GET https://api.anthropic.com/api/oauth/usage`

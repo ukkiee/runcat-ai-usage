@@ -827,9 +827,14 @@ def claude_homes(environ=None):
 def claude_read_token(home):
     """Read the Claude OAuth blob from the login Keychain via the signed `security`
     CLI (no GUI prompt). Times out rather than hanging launchd if a prompt ever
-    appears. Falls back to the file store Claude Code keeps when the Keychain is
+    appears. Also reads the file store Claude Code keeps when the Keychain is
     not its credential home (headless / remote logins write
     `<home>/.credentials.json` instead). Both are read-only here.
+
+    When both stores hold a credential, the one that expires later wins: a
+    login that moved to the file store leaves an old Keychain item behind
+    that is never refreshed again. A tie, or an expiry missing on either
+    side, keeps the Keychain's.
     Returns the parsed claudeAiOauth dict or None."""
     try:
         out = subprocess.run(
@@ -839,12 +844,25 @@ def claude_read_token(home):
     except subprocess.TimeoutExpired:
         log(f"{home.tag}: keychain read timed out (prompt?) — skipping live poll")
         return None
-    if out.returncode != 0:
-        return claude_read_token_file(home)
-    try:
-        return (json.loads(out.stdout) or {}).get("claudeAiOauth") or claude_read_token_file(home)
-    except json.JSONDecodeError:
-        return claude_read_token_file(home)
+    keychain = None
+    if out.returncode == 0:
+        try:
+            keychain = (json.loads(out.stdout) or {}).get("claudeAiOauth") or None
+        except json.JSONDecodeError:
+            pass
+    stored = claude_read_token_file(home)
+    if keychain is None:
+        return stored
+    if stored is not None and expires_later(stored, keychain):
+        return stored
+    return keychain
+
+
+def expires_later(oauth, other):
+    """True when `oauth` carries an expiry strictly later than `other`'s."""
+    mine, theirs = oauth.get("expiresAt"), other.get("expiresAt")
+    numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (mine, theirs))
+    return numbers and mine > theirs
 
 
 def claude_read_token_file(home):

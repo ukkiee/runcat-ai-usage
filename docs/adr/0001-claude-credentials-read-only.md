@@ -12,7 +12,7 @@ Reading via the signed `security` CLI was measured to work with no prompt, so re
 
 ## Where we read it from
 
-The Keychain is Claude Code's credential home on a desktop login, but not on every machine: a headless or remote login writes `~/.claude/.credentials.json` instead, and there the Keychain holds no item at all. We read that file when the Keychain has nothing to give, which is the difference between a live card and one that never leaves its Stale Reading. The read-only rule covers it unchanged — Claude Code rotates that file too, so writing it back would be the same logout, only in a different place.
+The Keychain is Claude Code's credential home on a desktop login, but not on every machine: a headless or remote login writes `~/.claude/.credentials.json` instead, and there the Keychain holds no item at all. We read that file as well, which is the difference between a live card and one that never leaves its Stale Reading. When both stores hold a credential, the one that expires later wins: a login that moved to the file store leaves its old Keychain item behind, never refreshed again, and trusting the Keychain first kept such a card stale for days. A tie, or a missing expiry, keeps the Keychain's. The read-only rule covers it unchanged — Claude Code rotates that file too, so writing it back would be the same logout, only in a different place.
 
 ## Consequences
 
