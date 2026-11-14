@@ -12,8 +12,10 @@ and `NOW` is the moment it was written. Since the Card turned to showing what is
 left, its shares read as 100 minus the ones observed.
 """
 
+import json
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -533,6 +535,59 @@ class ClaudePlanLabelTest(unittest.TestCase):
 
     def test_the_generic_tier_alone_shows_no_plan(self):
         self.assertEqual(mod.claude_plan_label({"rateLimitTier": "default_claude_ai"}), "")
+
+
+class ClaudePlanTest(unittest.TestCase):
+    """The account profile in .claude.json outranks the plan frozen in the token.
+
+    Observed: a Max 20x login whose Keychain token still carried the 'pro' it
+    was signed in with, so the Card read 'Pro'."""
+
+    STALE_TOKEN = {"rateLimitTier": "default_claude_ai", "subscriptionType": "pro"}
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.home = mod.ClaudeHome(self.root / ".claude-sub", "claude-sub")
+        self.home.root.mkdir()
+
+    def write_profile(self, path, account):
+        path.write_text(json.dumps({"oauthAccount": account}), encoding="utf-8")
+
+    def test_the_profile_tier_wins_over_a_stale_token(self):
+        self.write_profile(self.home.account_file,
+                           {"organizationRateLimitTier": "default_claude_max_20x"})
+
+        self.assertEqual(mod.claude_plan(self.home, self.STALE_TOKEN), "Max 20x")
+
+    def test_a_named_home_keeps_its_profile_inside_it(self):
+        self.assertEqual(self.home.account_file, self.root / ".claude-sub" / ".claude.json")
+
+    def test_the_default_home_keeps_its_profile_beside_it(self):
+        home = mod.ClaudeHome(self.root / ".claude")
+        self.write_profile(self.root / ".claude.json",
+                           {"organizationRateLimitTier": "default_claude_max_5x"})
+
+        self.assertEqual(mod.claude_plan(home, self.STALE_TOKEN), "Max 5x")
+
+    def test_a_generic_profile_tier_leaves_the_token_to_name_the_plan(self):
+        self.write_profile(self.home.account_file,
+                           {"organizationRateLimitTier": "default_claude_ai"})
+
+        self.assertEqual(mod.claude_plan(self.home, self.STALE_TOKEN), "Pro")
+
+    def test_no_profile_falls_back_to_the_token(self):
+        self.assertEqual(mod.claude_plan(self.home, {"rateLimitTier": "default_claude_max_20x"}),
+                         "Max 20x")
+
+    def test_a_broken_profile_falls_back_to_the_token(self):
+        for text in ("{not json", "[]", json.dumps({"oauthAccount": "x"}),
+                     json.dumps({"oauthAccount": {"organizationRateLimitTier": 5}})):
+            with self.subTest(text=text):
+                self.home.account_file.write_text(text, encoding="utf-8")
+
+                self.assertEqual(mod.claude_plan(self.home, self.STALE_TOKEN), "Pro")
 
 
 if __name__ == "__main__":

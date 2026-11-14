@@ -730,6 +730,30 @@ def claude_plan_label(oauth):
     return sub.capitalize() if sub else ""
 
 
+def claude_profile_tier(home):
+    """The rate-limit tier Claude Code last fetched from the account profile, or ''.
+
+    Read-only, and any failure reads as ''. The profile is refetched while
+    Claude Code runs, so it follows a plan change."""
+    try:
+        account = json.loads(home.account_file.read_text(encoding="utf-8")).get("oauthAccount")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    tier = account.get("organizationRateLimitTier") if isinstance(account, dict) else None
+    return tier.strip() if isinstance(tier, str) else ""
+
+
+def claude_plan(home, oauth):
+    """The plan this login's Card shows: the profile's tier first, then the token's.
+
+    The token blob keeps the plan it was signed in with, across every refresh,
+    so a login made before an upgrade read 'Pro' on a Max 20x account. A
+    profile tier that names no plan ('default_claude_ai') leaves the token to
+    answer, since only its subscriptionType tells Pro from the rest."""
+    tier = claude_profile_tier(home)
+    return (claude_plan_label({"rateLimitTier": tier}) if tier else "") or claude_plan_label(oauth)
+
+
 def home_entries(raw):
     """(label, path) for each comma-separated entry of a *_HOMES setting. An
     entry is a path, or 'label=path' to choose the name the Card shows."""
@@ -781,6 +805,12 @@ class ClaudeHome:
     @property
     def creds_file(self):
         return self.root / ".credentials.json"
+
+    @property
+    def account_file(self):
+        """Claude Code's global config, holding the account profile. ~/.claude
+        keeps it beside the directory (~/.claude.json), any other home inside."""
+        return self.root.parent / ".claude.json" if not self.name else self.root / ".claude.json"
 
     @property
     def card(self):
@@ -990,7 +1020,7 @@ def claude_poll(home, now):
         return
 
     publish("claude", "usage response", home.card, home.reading,
-            claude_reading(body, claude_plan_label(oauth), now), now, home.account)
+            claude_reading(body, claude_plan(home, oauth), now), now, home.account)
 
 
 # ----------------------------- Codex -----------------------------
