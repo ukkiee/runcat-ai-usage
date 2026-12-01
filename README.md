@@ -83,7 +83,7 @@ If you run a second Claude Code login with its own config directory (e.g. `CLAUD
 RUNCAT_CLAUDE_HOMES="~/.claude,~/.claude-sub" ./install.sh
 ```
 
-Add `~/.claude-sub/runcat-usage.json` in RunCat Neo as well; its card's first row reads `claude-sub: Max 20x`. Claude Code stores that login in a Keychain item named after a hash of the directory path (`Claude Code-credentials-<8 hex>`), so `CLAUDE_CONFIG_DIR` must be the plain absolute path: no trailing slash, and not reached through a symlink, or the poller looks for an item that does not exist. As with the default login, the card stays live only while that login's token is valid, which means using that account within roughly the last hour.
+Add `~/.claude-sub/runcat-usage.json` in RunCat Neo as well; its card's first row reads `claude-sub: Max 20x`. Claude Code stores that login in a Keychain item named after a hash of the directory path (`Claude Code-credentials-<8 hex>`), so `CLAUDE_CONFIG_DIR` must be the plain absolute path: no trailing slash, and not reached through a symlink, or the poller looks for an item that does not exist. When that login's token expires, Claude Code is started on that directory for a few seconds to refresh it, the same as for the default login (see [Auth & safety](#auth--safety)).
 
 Every card's first row names its home after its directory (`claude: Max 20x`, `claude-sub: Max 20x`). To name a home yourself, write `label=path`, e.g. `RUNCAT_CLAUDE_HOMES="personal=~/.claude,~/.claude-sub"` gives `personal: Max 20x`. The label only changes what the card shows; the Keychain item is still found from the path.
 
@@ -109,13 +109,14 @@ Removes the `launchd` agent and the poller's own state files. The `runcat-usage.
 
 ## Configuration
 
-Environment variables (export `RUNCAT_CLAUDE_HOMES` / `RUNCAT_CODEX_HOMES` / `RUNCAT_LANG` when running `install.sh` and it writes them into the `launchd` plist, or export them before a manual run):
+Environment variables (export `RUNCAT_CLAUDE_HOMES` / `RUNCAT_CODEX_HOMES` / `RUNCAT_CLAUDE_REFRESH` / `RUNCAT_LANG` when running `install.sh` and it writes them into the `launchd` plist, or export them before a manual run):
 
 | Variable | Default | Effect |
 |---|---|---|
 | `RUNCAT_LANG` | auto (macOS UI language) | `ko` or `en` to force the card language. |
 | `RUNCAT_CLAUDE_HOMES` | `~/.claude` | Comma-separated Claude Code config directories to poll, one card each. Write `label=path` to choose the name a card shows (`personal=~/.claude`). |
 | `RUNCAT_CODEX_HOMES` | `~/.codex` | Comma-separated Codex homes to poll, one card each. Write `label=path` to choose the name a card shows (`personal=~/.codex`). |
+| `RUNCAT_CLAUDE_REFRESH` | on | `0` never starts Claude Code to refresh an expired token; the card shows the Stale Reading instead. |
 | `RUNCAT_POLL_INTERVAL` | `300` | Poll interval in seconds (install-time only). |
 
 Card labels and plan names live at the top of `runcat_poll.py` (the implementation beside the entry point):
@@ -127,7 +128,8 @@ Card labels and plan names live at the top of `runcat_poll.py` (the implementati
 
 ## Auth & safety
 
-- **Claude — read-only.** The access token is only *read* — from the Keychain, or from `~/.claude/.credentials.json` on a machine where Claude Code stores it there; **neither store is ever written**. An unsigned script can't do an ACL-preserving `SecItemUpdate` the way the signed apps do, and a coarse `security -U` write could lock Claude Code out of its own credential — so this tool refuses to refresh the Claude token. While the token is valid (i.e. you've used Claude recently) it polls live usage; once it expires it stops polling and instead rebuilds the card from the usage reading kept on the last successful poll (`~/.claude/runcat-reading.json`), showing any window whose reset time has passed since as fully left, until Claude Code refreshes its own token on your next use.
+- **Claude — read-only.** The access token is only *read* — from the Keychain, or from `~/.claude/.credentials.json` on a machine where Claude Code stores it there; **neither store is ever written**. An unsigned script can't do an ACL-preserving `SecItemUpdate` the way the signed apps do, and a coarse `security -U` write could lock Claude Code out of its own credential — so this tool never refreshes the Claude token itself ([ADR 0001](docs/adr/0001-claude-credentials-read-only.md)).
+- **Claude — an expired token is refreshed by Claude Code.** When the token has expired, the poller starts `claude --safe-mode` for a few seconds on a pseudo-terminal, in an empty folder of its own (`~/.local/state/runcat-ai-usage/claude-probe`), and types `/status`. Claude Code refreshes its own token as it does on every start, and the poller reads it back. Safe mode loads no hooks, plugins, MCP servers or CLAUDE.md, no prompt is sent, so no tokens are spent, and Claude Code is stopped only once the new token reads back (or after 40 s). The first time for each home it answers Claude Code's folder-trust question with Yes for that empty folder. At most one attempt per home per 30 minutes; `RUNCAT_CLAUDE_REFRESH=0` turns it off ([ADR 0002](docs/adr/0002-delegated-refresh.md)). When no fresh token comes back, the card is rebuilt from the usage reading kept on the last successful poll (`~/.claude/runcat-reading.json`), showing any window whose reset time has passed since as fully left.
 - **Codex — file-based.** If the token in a Codex home's `auth.json` is near expiry it is refreshed via the standard OAuth endpoint and written back to that file (the same mechanism Codex uses). Codex tokens are long-lived, so this is rare.
 - No credentials or tokens are ever printed, stored elsewhere, or sent anywhere except the provider's own usage endpoint.
 

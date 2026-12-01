@@ -25,7 +25,8 @@ for home in "${HOMES[@]}"; do
   home="${home/#\~/$HOME}"
   home="${home%/}"
   rm -f "$home/runcat-reading.json" \
-        "$home/runcat-reset-state.json"
+        "$home/runcat-reset-state.json" \
+        "$home/runcat-refresh.json"
   CARDS="${CARDS:+$CARDS, }$home/runcat-usage.json"
 done
 IFS=',' read -ra HOMES <<< "$CODEX_HOMES"

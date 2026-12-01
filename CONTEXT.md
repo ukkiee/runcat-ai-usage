@@ -38,6 +38,10 @@ _Avoid_: per-model limit, scoped quota
 The moment a Window's used share returns to zero. Distinct from refreshing a credential.
 _Avoid_: refresh, rollover, expiry
 
+**Delegated Refresh**:
+Starting Claude Code briefly so it refreshes its own expired credential, which the poller then reads back. The poller never writes a Claude credential itself.
+_Avoid_: touch, poke, wake-up
+
 ### What we record and show
 
 **Usage Reading**:

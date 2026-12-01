@@ -83,7 +83,7 @@ RUNCAT_CODEX_HOMES="~/.codex,~/.codex2" ./install.sh
 RUNCAT_CLAUDE_HOMES="~/.claude,~/.claude-sub" ./install.sh
 ```
 
-RunCat Neo에 `~/.claude-sub/runcat-usage.json`도 추가해야 하고, 카드 첫 행은 `claude-sub: Max 20x`가 됩니다. Claude Code는 이 로그인을 디렉터리 경로의 해시가 붙은 키체인 항목(`Claude Code-credentials-<16진수 8자리>`)에 저장합니다. 그래서 `CLAUDE_CONFIG_DIR`은 끝에 `/` 없이, 심링크를 거치지 않은 절대 경로여야 합니다. 그렇지 않으면 폴러가 존재하지 않는 항목을 찾게 됩니다. 기본 로그인과 마찬가지로, 그 계정을 대략 최근 1시간 안에 써서 토큰이 유효할 때만 실측값이 표시됩니다.
+RunCat Neo에 `~/.claude-sub/runcat-usage.json`도 추가해야 하고, 카드 첫 행은 `claude-sub: Max 20x`가 됩니다. Claude Code는 이 로그인을 디렉터리 경로의 해시가 붙은 키체인 항목(`Claude Code-credentials-<16진수 8자리>`)에 저장합니다. 그래서 `CLAUDE_CONFIG_DIR`은 끝에 `/` 없이, 심링크를 거치지 않은 절대 경로여야 합니다. 그렇지 않으면 폴러가 존재하지 않는 항목을 찾게 됩니다. 그 로그인의 토큰이 만료되면 기본 로그인과 마찬가지로 그 디렉터리로 Claude Code를 몇 초 띄워 갱신합니다([인증과 안전성](#인증과-안전성) 참고).
 
 카드 첫 행에는 디렉터리 이름이 붙습니다(`claude: Max 20x`, `claude-sub: Max 20x`). 이름을 직접 정하려면 `이름=경로`로 적습니다. 예를 들어 `RUNCAT_CLAUDE_HOMES="personal=~/.claude,~/.claude-sub"`이면 `personal: Max 20x`가 됩니다. 이름은 카드 표시만 바꾸고, 키체인 항목은 여전히 경로로 찾습니다.
 
@@ -109,13 +109,14 @@ RunCat Neo에 `~/.claude-sub/runcat-usage.json`도 추가해야 하고, 카드 �
 
 ## 설정
 
-환경 변수 (`install.sh`를 실행할 때 `RUNCAT_CLAUDE_HOMES` / `RUNCAT_CODEX_HOMES` / `RUNCAT_LANG`을 지정하면 `launchd` plist에 기록되고, 수동으로 실행할 때는 export):
+환경 변수 (`install.sh`를 실행할 때 `RUNCAT_CLAUDE_HOMES` / `RUNCAT_CODEX_HOMES` / `RUNCAT_CLAUDE_REFRESH` / `RUNCAT_LANG`을 지정하면 `launchd` plist에 기록되고, 수동으로 실행할 때는 export):
 
 | 변수 | 기본값 | 효과 |
 |---|---|---|
 | `RUNCAT_LANG` | 자동 (macOS 시스템 언어) | `ko` 또는 `en`으로 카드 언어 강제 지정 |
 | `RUNCAT_CLAUDE_HOMES` | `~/.claude` | 조회할 Claude Code 설정 디렉터리 목록(쉼표 구분). 홈마다 카드가 하나씩 생김. `이름=경로`로 카드에 보일 이름 지정(`personal=~/.claude`) |
 | `RUNCAT_CODEX_HOMES` | `~/.codex` | 조회할 Codex 홈 목록(쉼표 구분). 홈마다 카드가 하나씩 생김. `이름=경로`로 카드에 보일 이름 지정(`personal=~/.codex`) |
+| `RUNCAT_CLAUDE_REFRESH` | 켜짐 | `0`이면 만료된 토큰을 갱신하려고 Claude Code를 띄우지 않음. 대신 카드가 Stale Reading을 표시 |
 | `RUNCAT_POLL_INTERVAL` | `300` | 폴링 주기(초). 설치 시점에만 적용 |
 
 카드 라벨과 플랜 이름은 `runcat_poll.py`(진입점 옆의 구현 파일) 상단에 있습니다:
@@ -127,7 +128,8 @@ RunCat Neo에 `~/.claude-sub/runcat-usage.json`도 추가해야 하고, 카드 �
 
 ## 인증과 안전성
 
-- **Claude — 읽기 전용.** 액세스 토큰을 키체인에서, 또는 Claude Code가 자격증명을 파일에 두는 환경이라면 `~/.claude/.credentials.json`에서 *읽기만* 하고 **어느 쪽에도 절대 쓰지 않습니다.** 서명되지 않은 스크립트는 서명된 앱처럼 ACL을 보존하는 `SecItemUpdate`를 할 수 없고, 거친 `security -U` 쓰기는 Claude Code가 자기 자격증명에 접근하지 못하게 잠글 위험이 있습니다. 그래서 이 도구는 Claude 토큰 갱신을 하지 않습니다. 토큰이 유효한 동안(= 최근에 Claude를 사용한 경우)에는 실측을 폴링하고, 만료되면 폴링을 멈추고 대신 마지막 성공 폴링 때 저장해 둔 usage reading(`~/.claude/runcat-reading.json`)으로 카드를 다시 만듭니다(그사이 리셋 시각이 지난 창은 100% 남음으로 처리). 다음에 Claude Code를 사용하면 Claude Code가 스스로 토큰을 갱신하므로 다시 실측으로 돌아옵니다.
+- **Claude — 읽기 전용.** 액세스 토큰을 키체인에서, 또는 Claude Code가 자격증명을 파일에 두는 환경이라면 `~/.claude/.credentials.json`에서 *읽기만* 하고 **어느 쪽에도 절대 쓰지 않습니다.** 서명되지 않은 스크립트는 서명된 앱처럼 ACL을 보존하는 `SecItemUpdate`를 할 수 없고, 거친 `security -U` 쓰기는 Claude Code가 자기 자격증명에 접근하지 못하게 잠글 위험이 있습니다. 그래서 이 도구는 Claude 토큰을 직접 갱신하지 않습니다([ADR 0001](docs/adr/0001-claude-credentials-read-only.md)).
+- **Claude — 만료된 토큰은 Claude Code가 갱신.** 토큰이 만료되면 폴러가 `claude --safe-mode`를 가상 터미널에서 몇 초 띄웁니다. 폴러 전용 빈 폴더(`~/.local/state/runcat-ai-usage/claude-probe`)에서 실행하고 `/status`만 입력합니다. Claude Code는 시작할 때마다 하듯 자기 토큰을 갱신하고, 폴러는 그 결과를 읽기만 합니다. safe mode라 훅·플러그인·MCP 서버·CLAUDE.md를 불러오지 않고, 프롬프트를 보내지 않으니 토큰도 쓰지 않습니다. Claude Code는 새 토큰이 읽힌 뒤에야(또는 40초 뒤에) 종료합니다. 홈마다 처음 한 번은 그 빈 폴더에 대한 폴더 신뢰 질문에 Yes로 답합니다. 홈마다 30분에 한 번까지만 시도하고, `RUNCAT_CLAUDE_REFRESH=0`으로 끌 수 있습니다([ADR 0002](docs/adr/0002-delegated-refresh.md)). 새 토큰을 받지 못하면 마지막 성공 폴링 때 저장해 둔 usage reading(`~/.claude/runcat-reading.json`)으로 카드를 다시 만듭니다(그사이 리셋 시각이 지난 창은 100% 남음으로 처리).
 - **Codex — 파일 기반.** Codex 홈의 `auth.json`에 있는 토큰이 만료에 임박하면 표준 OAuth 엔드포인트로 갱신한 뒤 해당 파일에 되씁니다(Codex 자신이 쓰는 방식과 동일). Codex 토큰은 수명이 길어서 이 경우는 드뭅니다.
 - 자격증명이나 토큰은 출력되거나 다른 곳에 저장되지 않으며, 해당 서비스의 usage 엔드포인트 외에는 어디로도 전송되지 않습니다.
 

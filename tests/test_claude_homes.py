@@ -148,6 +148,8 @@ class TwoHomesPollTest(Patching):
 
         self.logs = []
         self.patch("log", self.logs.append)
+        # An expired token would start the real Claude Code on the real login.
+        self.patch("claude_delegate_refresh", lambda home, now: None)
         self.patch("detect_lang", lambda: "ko")
         mod.interface_lang.cache_clear()
         self.addCleanup(mod.interface_lang.cache_clear)

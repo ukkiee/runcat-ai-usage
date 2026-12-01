@@ -20,3 +20,12 @@ import tempfile  # noqa: E402
 import runcat_poll  # noqa: E402
 
 runcat_poll.SETTINGS_FILE = Path(tempfile.mkdtemp(prefix="runcat-tests-")) / "settings.json"
+
+# A poll that finds an expired Claude token starts the real Claude Code to
+# refresh it. No test may do that on the machine running the suite, so it is off
+# here, and the tests of the refresh turn it on against a stand-in. This file
+# runs only when the tests are loaded as a package (`python3 -m unittest`), so
+# every case that polls Claude also stands in for the refresh itself.
+import os  # noqa: E402
+
+os.environ[runcat_poll.CLAUDE_REFRESH_ENV] = "0"

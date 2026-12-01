@@ -17,7 +17,7 @@ fi
 # launchd starts the poller without a login shell, so settings exported when
 # installing are written into the agent itself.
 ENV_XML=""
-for key in RUNCAT_CLAUDE_HOMES RUNCAT_CODEX_HOMES RUNCAT_LANG; do
+for key in RUNCAT_CLAUDE_HOMES RUNCAT_CODEX_HOMES RUNCAT_CLAUDE_REFRESH RUNCAT_LANG; do
   value="${!key:-}"
   [ -n "$value" ] || continue
   value="${value//&/&amp;}"; value="${value//</&lt;}"; value="${value//>/&gt;}"

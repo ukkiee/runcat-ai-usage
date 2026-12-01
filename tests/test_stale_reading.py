@@ -58,6 +58,9 @@ class StaleReadingCase(unittest.TestCase):
         self.logs = []
 
         self.patch("log", self.logs.append)
+        # An expired token would start the real Claude Code on the real login;
+        # these tests are about what is kept when no fresh token comes back.
+        self.patch("claude_delegate_refresh", lambda home, now: None)
         mod.interface_lang.cache_clear()
         self.addCleanup(mod.interface_lang.cache_clear)
         self.speak("ko")

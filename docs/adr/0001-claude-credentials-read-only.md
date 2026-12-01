@@ -16,4 +16,4 @@ The Keychain is Claude Code's credential home on a desktop login, but not on eve
 
 ## Consequences
 
-Claude usage is live only while its token is valid — roughly, while you have used Claude within the last hour. Beyond that the card shows a Stale Reading, and usage incurred on another machine is not reflected until this machine polls successfully again. That gap is the price of never touching the Keychain, and it is why the Stale Reading concept exists at all.
+Claude usage is live only while its token is valid — roughly, while you have used Claude within the last hour. Beyond that the card shows a Stale Reading, and usage incurred on another machine is not reflected until this machine polls successfully again. That gap is the price of never touching the Keychain, and it is why the Stale Reading concept exists at all. ADR 0002 closes most of it without the poller writing anything: Claude Code itself is started to refresh an expired token.

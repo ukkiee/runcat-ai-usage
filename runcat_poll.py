@@ -35,11 +35,12 @@ Design (safe / read-mostly):
   Apple-signed `security` CLI (no GUI prompt) but NEVER write the keychain: an
   unsigned script can't do an ACL-preserving SecItemUpdate the way the signed
   apps do, and a `security -U` write could lock Claude Code out of its own
-  credential. So when the Claude token is valid we poll live usage; when it is
-  expired we do NOT refresh — instead we rebuild the Card from the Usage Reading
+  credential. So when the Claude token is valid we poll live usage. When it has
+  expired, Claude Code itself is started for a few seconds to refresh it (a
+  Delegated Refresh, `claude_refresh.py`), at most once per cooldown; when that
+  does not bring a valid token back, we rebuild the Card from the Usage Reading
   kept on the last successful poll, zeroing any Window whose Reset has passed
-  since. Claude Code refreshes its own token whenever you use it, and the next
-  poll goes live again.
+  since.
 
 A provider that errors leaves its existing Card untouched (last-good) when there
 is nothing to rebuild from.
@@ -55,6 +56,7 @@ import math
 import os
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -64,6 +66,8 @@ import urllib.request
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
+
+import claude_refresh
 
 ISO_SECONDS = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -374,6 +378,12 @@ CLAUDE_USAGE_HEADERS = {
 }
 CLAUDE_DEFAULT_HOME = HOME / ".claude"
 CLAUDE_HOMES_ENV = "RUNCAT_CLAUDE_HOMES"
+# Delegated Refresh: set to 0 to never start Claude Code for an expired token.
+CLAUDE_REFRESH_ENV = "RUNCAT_CLAUDE_REFRESH"
+CLAUDE_REFRESH_COOLDOWN_S = 30 * 60
+# Claude Code is started here, an empty folder of the poller's own, so the folder
+# it is asked to trust holds nothing to trust.
+CLAUDE_REFRESH_DIR = HOME / ".local" / "state" / "runcat-ai-usage" / "claude-probe"
 
 # ---- Codex constants ----
 CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
@@ -821,6 +831,10 @@ class ClaudeHome:
         return self.root / "runcat-reading.json"
 
     @property
+    def refresh_marker(self):
+        return self.root / "runcat-refresh.json"
+
+    @property
     def tag(self):
         return log_tag("claude", self.account)
 
@@ -1003,17 +1017,97 @@ def claude_recover(home, why, now):
     return recover_card("claude", why, home.card, home.reading, now, home.account)
 
 
-def claude_poll(home, now):
-    oauth = claude_read_token(home)
+def claude_token_valid(oauth, now):
+    """True when `oauth` carries an access token that has not expired at `now`.
+    A token without an expiry is taken as valid; the usage call is what finds out."""
     token = (oauth or {}).get("accessToken") or ""
     expires_at = (oauth or {}).get("expiresAt")  # epoch ms
-    token_ok = bool(token) and (not isinstance(expires_at, (int, float)) or expires_at > now * 1000)
+    return bool(token) and (not isinstance(expires_at, (int, float)) or expires_at > now * 1000)
 
-    if not token_ok:
-        # Expired / unreadable: never refresh (keychain-write unsafe). Recover.
+
+def find_claude(environ=None):
+    """The `claude` command, or None. launchd's PATH is only the system folders,
+    so the places Claude Code installs itself are searched as well."""
+    environ = os.environ if environ is None else environ
+    path = os.pathsep.join([str(HOME / ".local" / "bin"), environ.get("PATH", ""),
+                            "/opt/homebrew/bin", "/usr/local/bin"])
+    return shutil.which("claude", path=path)
+
+
+def claude_refresh_env(home, environ=None):
+    """The environment Claude Code is started with for a Delegated Refresh.
+
+    Variables a Claude Code session sets for its children are dropped, so a poll
+    run from inside a session does not start a nested one. CLAUDE_CONFIG_DIR is
+    set only for a home other than ~/.claude, spelled exactly as the home is,
+    because the Keychain item Claude Code writes is named from that spelling.
+    The auto-updater and claude.ai connectors are off: neither has anything to
+    do with the credential, and both would outlive the few seconds Claude Code
+    is given."""
+    environ = os.environ if environ is None else environ
+    env = {key: value for key, value in environ.items()
+           if key not in ("CLAUDECODE", "CLAUDE_CONFIG_DIR") and not key.startswith("CLAUDE_CODE_")}
+    if home.name:
+        env["CLAUDE_CONFIG_DIR"] = str(home.root)
+    env.update(TERM="xterm-256color", DISABLE_AUTOUPDATER="1", ENABLE_CLAUDEAI_MCP_SERVERS="false")
+    return env
+
+
+def claude_refresh_enabled(environ=None):
+    value = (os.environ if environ is None else environ).get(CLAUDE_REFRESH_ENV, "")
+    return value.strip().lower() not in ("0", "off", "false", "no")
+
+
+def claude_delegate_refresh(home, now):
+    """Have Claude Code refresh this home's expired credential (docs/adr/0002).
+    Returns the credential read back afterwards when it is valid, else None.
+
+    At most one attempt per CLAUDE_REFRESH_COOLDOWN_S per home, whatever its
+    outcome: a login that needs a person (a revoked refresh token) would
+    otherwise start Claude Code on every poll. The attempt is recorded before
+    Claude Code starts, so one that never finishes still counts. Its moment is
+    the poll's, because the cooldown is measured against the poll's clock."""
+    if not claude_refresh_enabled():
+        return None
+    last = load_json(home.refresh_marker)
+    at = finite_number(last.get("at")) if isinstance(last, dict) else None
+    if at is not None and 0 <= now - at < CLAUDE_REFRESH_COOLDOWN_S:
+        return None
+    write_atomic(home.refresh_marker, {"at": now, "outcome": "started"})
+
+    binary = find_claude()
+    if binary is None:
+        write_atomic(home.refresh_marker, {"at": now, "outcome": "no claude command"})
+        log(f"{home.tag}: token expired and no claude command to refresh it with")
+        return None
+
+    def renewed():
+        return claude_token_valid(claude_read_token(home), stamp().timestamp())
+
+    CLAUDE_REFRESH_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        ok, reached = claude_refresh.run(binary, claude_refresh_env(home), str(CLAUDE_REFRESH_DIR), renewed)
+    except OSError as e:
+        ok, reached = False, f"could not start ({e})"
+    write_atomic(home.refresh_marker, {"at": now, "outcome": "refreshed" if ok else reached})
+    if not ok:
+        log(f"{home.tag}: token expired; Claude Code did not refresh it ({reached})")
+        return None
+    log(f"{home.tag}: token expired; Claude Code refreshed it")
+    oauth = claude_read_token(home)
+    return oauth if claude_token_valid(oauth, now) else None
+
+
+def claude_poll(home, now):
+    oauth = claude_read_token(home)
+    if oauth is not None and not claude_token_valid(oauth, now):
+        oauth = claude_delegate_refresh(home, now) or oauth
+
+    if not claude_token_valid(oauth, now):
         claude_recover(home, "token expired/absent", now)
         return
 
+    token = oauth.get("accessToken") or ""
     headers = dict(CLAUDE_USAGE_HEADERS, Authorization=f"Bearer {token.strip()}")
     ok, body = fetch_usage(CLAUDE_USAGE_URL, headers, functools.partial(claude_recover, home), now)
     if not ok:

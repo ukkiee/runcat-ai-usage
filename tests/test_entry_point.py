@@ -117,14 +117,15 @@ class ImportableImplementationTest(unittest.TestCase):
     def test_implementation_is_not_a_second_executable_path(self):
         """One installed path only. A runnable implementation would let installs
         point at either file and drift apart."""
-        self.assertFalse(
-            IMPLEMENTATION.read_text(encoding="utf-8").startswith("#!"),
-            "the implementation should not carry a shebang",
-        )
-        self.assertFalse(
-            IMPLEMENTATION.stat().st_mode & 0o111,
-            "the implementation should not be executable",
-        )
+        for module in (IMPLEMENTATION, REPO / "claude_refresh.py"):
+            self.assertFalse(
+                module.read_text(encoding="utf-8").startswith("#!"),
+                f"{module.name} should not carry a shebang",
+            )
+            self.assertFalse(
+                module.stat().st_mode & 0o111,
+                f"{module.name} should not be executable",
+            )
 
 
 if __name__ == "__main__":
