@@ -1497,6 +1497,16 @@ def toggle_command(args):
     return 0
 
 
+def present(home):
+    """False, with the reason logged, for a home whose directory is gone. Such a
+    home has nothing to read and nowhere its Card could be seen, and polling it
+    would only log the same miss as a credential problem on every run."""
+    if home.root.is_dir():
+        return True
+    log(f"{home.tag}: {home.root} does not exist — skipped; remove it from the agent's homes")
+    return False
+
+
 def main(argv=None):
     """Poll every home, or with `toggle <model>` hide or show that model's Window.
 
@@ -1511,8 +1521,9 @@ def main(argv=None):
     # timestamps (log lines, last_refresh, the rotation-loss marker) read the
     # real wall clock via stamp() instead — see decision 3 of the design.
     now = datetime.now(timezone.utc).timestamp()
-    polls = [(home.tag, functools.partial(claude_poll, home)) for home in claude_homes()]
-    polls += [(home.tag, functools.partial(codex_poll, home)) for home in codex_homes()]
+    polls = [(home, functools.partial(claude_poll, home)) for home in claude_homes()]
+    polls += [(home, functools.partial(codex_poll, home)) for home in codex_homes()]
+    polls = [(home.tag, fn) for home, fn in polls if present(home)]
     # One login failing must not cost the others their Card.
     for name, fn in polls:
         try:

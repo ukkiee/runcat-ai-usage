@@ -11,6 +11,7 @@ file-path loading machinery.
 import runpy
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -55,6 +56,8 @@ class EntryPointTest(unittest.TestCase):
             "claude_homes": lambda: claude_homes,
             "codex_poll": lambda home, now: polled.append((f"codex_poll:{home.name}", now)),
             "codex_homes": lambda: homes,
+            # The homes are paths only; a home whose directory is gone is skipped.
+            "present": lambda home: True,
         }
         for name, stub in stubs.items():
             original = getattr(runcat_poll, name)
@@ -97,6 +100,33 @@ class EntryPointTest(unittest.TestCase):
             cwd="/", capture_output=True, text=True, timeout=60,
         )
         self.assertEqual(result.returncode, 2, result.stderr)
+
+
+class MissingHomeTest(unittest.TestCase):
+    def test_a_home_whose_directory_is_gone_is_skipped_and_said_so(self):
+        """A home removed from disk but still named in the agent's settings has
+        nothing to poll. It used to be reported as a credential problem on every
+        run, which hid the actual fix: removing it from the agent's homes."""
+        with tempfile.TemporaryDirectory() as tmp:
+            there = runcat_poll.CodexHome(Path(tmp), "codex")
+            gone = runcat_poll.CodexHome(Path(tmp) / "gone", "codex-sub")
+            polled, logs = [], []
+            stubs = {
+                "claude_homes": lambda: [],
+                "codex_homes": lambda: [there, gone],
+                "codex_poll": lambda home, now: polled.append(home.name),
+                "log": logs.append,
+            }
+            for name, stub in stubs.items():
+                original = getattr(runcat_poll, name)
+                setattr(runcat_poll, name, stub)
+                self.addCleanup(setattr, runcat_poll, name, original)
+
+            runcat_poll.main([])
+
+        self.assertEqual(polled, ["codex"])
+        self.assertIn("codex-sub", " ".join(logs))
+        self.assertIn("does not exist", " ".join(logs))
 
 
 class ImportableImplementationTest(unittest.TestCase):
