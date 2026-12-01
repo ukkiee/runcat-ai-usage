@@ -99,13 +99,24 @@ A per-model weekly limit such as `Fable` can be taken off every card and brought
 
 The cards are redrawn from the last poll at once, without a network request. The choice is kept in `~/.config/runcat-ai-usage/settings.json`, and the poller keeps recording the hidden limit, so showing it again is instant too. Only per-model limits can be hidden; Session and Weekly always stay. A name no card shows, such as a typo, is refused.
 
+### SwiftBar menu bar
+
+[SwiftBar](https://github.com/swiftbar/SwiftBar) can show every account as its own menu-bar item, e.g. `claude-sub 61%`: the account's name and the share left of its tighter Session or Weekly limit. The dropdown lists every limit with its reset, when the numbers were measured, and a "Poll now" item.
+
+```sh
+brew install --cask swiftbar
+./swiftbar.sh        # writes one plugin per account into ~/.config/runcat-ai-usage/swiftbar
+```
+
+Then choose that folder as SwiftBar's plugin folder (press ⌘⇧G in the folder picker and paste the path). The plugins only read what the poller already saved, so they send no request and refresh every minute. A number turns orange at 25% left and red at 10%, and gets a `~` (`~61%`) when the last measurement is over 15 minutes old: it is then an estimate in which only the resets since have been applied. `install.sh` rewrites the plugins whenever the homes change.
+
 ### Uninstall
 
 ```sh
 ./uninstall.sh
 ```
 
-Removes the `launchd` agent and the poller's own state files. The `runcat-usage.json` cards are left in place — remove the sources in RunCat Neo settings if you want.
+Removes the `launchd` agent, the poller's own state files and its SwiftBar plugins. The `runcat-usage.json` cards are left in place — remove the sources in RunCat Neo settings if you want.
 
 ## Configuration
 

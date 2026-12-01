@@ -55,3 +55,7 @@ _Avoid_: fallback, cached usage, last-good
 **Card**:
 What RunCat Neo shows for one Account — the rendered presentation of a Usage Reading, plus the short text in the menu bar. A Card shows the share of each Window that is left; the Usage Reading keeps the share that was used.
 _Avoid_: snapshot, widget, tile, dashboard entry
+
+**Menu-Bar Item**:
+What SwiftBar shows for one Account: its name and the share left of its tightest Session or Weekly Window, with every Window in the dropdown. Drawn from the same Usage Reading as the Card.
+_Avoid_: plugin (that is the file SwiftBar runs), widget, icon

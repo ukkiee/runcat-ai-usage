@@ -147,7 +147,7 @@ class ImportableImplementationTest(unittest.TestCase):
     def test_implementation_is_not_a_second_executable_path(self):
         """One installed path only. A runnable implementation would let installs
         point at either file and drift apart."""
-        for module in (IMPLEMENTATION, REPO / "claude_refresh.py"):
+        for module in (IMPLEMENTATION, REPO / "claude_refresh.py", REPO / "menubar.py"):
             self.assertFalse(
                 module.read_text(encoding="utf-8").startswith("#!"),
                 f"{module.name} should not carry a shebang",

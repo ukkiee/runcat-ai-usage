@@ -55,6 +55,9 @@ launchctl bootstrap "gui/$(id -u)" "$PLIST"
 launchctl kickstart -k "gui/$(id -u)/$LABEL"
 
 echo "Installed launchd agent: $LABEL (every ${INTERVAL}s)"
+
+# SwiftBar plugins follow the homes just written, once ./swiftbar.sh set them up.
+"$PY" "$DIR/runcat-poll.py" swiftbar --update
 echo
 echo "Next: RunCat Neo -> Settings -> Metrics -> Custom Metrics -> Add Custom Metrics Source"
 if [ -n "${RUNCAT_CLAUDE_HOMES:-}" ]; then

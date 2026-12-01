@@ -115,6 +115,12 @@ STRINGS = {
         "minutes": "{minutes}분",
         "moment": "1분 미만",
         "countdown": "{duration} 후",
+        "measured": "{duration} 전 측정",
+        "measured_now": "방금 측정",
+        "estimate": "실시간 값 아님: 지난 측정에서 재설정만 반영",
+        "poll_now": "지금 다시 읽기",
+        "no_reading": "아직 측정한 값이 없음",
+        "not_polled": "이 계정은 폴러가 읽지 않음",
     },
     "en": {
         "session": "Session",
@@ -128,6 +134,12 @@ STRINGS = {
         "minutes": "{minutes}m",
         "moment": "<1m",
         "countdown": "{duration}",
+        "measured": "measured {duration} ago",
+        "measured_now": "measured just now",
+        "estimate": "Not live: only Resets since the last measurement applied",
+        "poll_now": "Poll now",
+        "no_reading": "No reading yet",
+        "not_polled": "The poller does not read this account",
     },
 }
 
@@ -450,6 +462,24 @@ def write_atomic(path, data):
         raise
 
 
+def write_atomic_text(path, text, mode=0o644):
+    """`text` at `path` with `mode`, replaced in one step so a reader never sees
+    half of it, nor the file without its mode."""
+    path = Path(path)
+    fd, tmp = tempfile.mkstemp(prefix=".runcat-", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def http_get_json(url, headers, timeout=15):
     req = urllib.request.Request(url, headers=headers, method="GET")
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -589,7 +619,8 @@ def finalize(title, symbol, metrics, bar_value, now):
 # Where `toggle` keeps the models whose Window the Cards leave out.
 SETTINGS_FILE = HOME / ".config" / "runcat-ai-usage" / "settings.json"
 # What install.sh writes; it carries the homes the agent polls.
-AGENT_PLIST = HOME / "Library" / "LaunchAgents" / "io.github.ukkiee.runcat-ai-usage.plist"
+AGENT_LABEL = "io.github.ukkiee.runcat-ai-usage"
+AGENT_PLIST = HOME / "Library" / "LaunchAgents" / f"{AGENT_LABEL}.plist"
 
 
 def hidden_models():
@@ -1515,6 +1546,9 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["toggle"]:
         return toggle_command(argv[1:])
+    if argv[:1] in (["menubar"], ["swiftbar"]):
+        import menubar  # imports this module, so it cannot be imported at the top
+        return menubar.command(argv[0], argv[1:])
     # One clock per tick, read once here at the single place a poll begins and
     # handed to both Providers, so a Card, its persisted Reading and its
     # countdowns are all derived from the same instant. The side-effect

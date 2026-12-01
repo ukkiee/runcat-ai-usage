@@ -41,6 +41,16 @@ for home in "${HOMES[@]}"; do
   CARDS="$CARDS, $home/runcat-usage.json"
 done
 
-echo "Removed launchd agent: $LABEL, and the poller's state files"
+# The SwiftBar plugins this project wrote, recognised by their marker line.
+SWIFTBAR_DIR="$HOME/.config/runcat-ai-usage/swiftbar"
+if [ -d "$SWIFTBAR_DIR" ]; then
+  for plugin in "$SWIFTBAR_DIR"/*; do
+    if [ -f "$plugin" ] && /usr/bin/grep -qx '# runcat-ai-usage plugin' "$plugin"; then
+      rm -f "$plugin"
+    fi
+  done
+fi
+
+echo "Removed launchd agent: $LABEL, the poller's state files and its SwiftBar plugins"
 echo "Left in place: $CARDS"
 echo "Remove those sources in RunCat Neo settings if you no longer want the cards."
